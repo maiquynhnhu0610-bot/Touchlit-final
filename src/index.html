@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Touchlit (Web)</title>
+    <style>
+      :root{
+        --bg0:#050505;
+        --bg1:#111;
+        --cyan:#00f2ff;
+        --panel:rgba(26,26,26,.80);
+        --panelBorder:rgba(0,242,255,.40);
+        --text:#fff;
+        --muted:rgba(255,255,255,.50);
+      }
+      *{box-sizing:border-box}
+      html,body{height:100%;margin:0;background:var(--bg0);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+      .app{
+        position:relative;
+        width:100%;
+        height:100vh;
+        overflow:hidden;
+        background: radial-gradient(circle at center, var(--bg1) 0%, var(--bg0) 100%);
+      }
+      .grid{
+        position:absolute; inset:0;
+        opacity:.20;
+        pointer-events:none;
+        background-image:
+          linear-gradient(rgba(0,242,255,0.10) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(0,242,255,0.10) 1px, transparent 1px);
+        background-size:40px 40px;
+      }
+      /* Use cover to remove letterboxing so interaction matches full screen */
+      video{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); opacity:0; pointer-events:none}
+      canvas{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+      #draw{z-index:10}
+      /* Put cursor/progress overlays above the HUD panels */
+      #hud{z-index:40; pointer-events:none; opacity:.70}
+      .hud{
+        position:absolute; inset:0;
+        z-index:30;
+        pointer-events:none;
+        padding:40px;
+        display:grid;
+        grid-template-columns: 1fr 200px;
+        grid-template-rows: auto 1fr auto;
+        gap:24px;
+      }
+      header{grid-column:1 / span 2; display:flex; justify-content:space-between; align-items:flex-start}
+      .status{
+        pointer-events:auto;
+        background:rgba(255,255,255,.05);
+        backdrop-filter: blur(10px);
+        border:1px solid var(--cyan);
+        padding:12px 18px;
+        border-radius:10px;
+        box-shadow:0 0 20px rgba(0,242,255,.20);
+      }
+      .status .kicker{
+        font-size:11px;
+        text-transform:uppercase;
+        letter-spacing:.30em;
+        color:var(--cyan);
+        font-weight:800;
+        margin:0;
+      }
+      .aside{pointer-events:auto; display:flex; flex-direction:column; align-items:stretch; gap:12px}
+      .card{
+        background:var(--panel);
+        backdrop-filter: blur(16px);
+        border:1px solid var(--panelBorder);
+        border-radius:12px;
+        padding:12px;
+        height:90px;
+        display:flex;
+        flex-direction:column;
+        justify-content:space-between;
+        transition:border-color .15s ease;
+        user-select:none;
+      }
+      .card.interactive{cursor:pointer}
+      .card.interactive:hover{border-color: rgba(0,242,255,1)}
+      .label{
+        font-size:9px;
+        text-transform:uppercase;
+        letter-spacing:.12em;
+        color:rgba(0,242,255,.60);
+      }
+      .paletteBar{
+        height:32px;
+        width:100%;
+        border-radius:8px;
+        border:2px solid rgba(255,255,255,.85);
+        background: linear-gradient(45deg, #ff0000, #00ff00, #0000ff);
+      }
+      .swatch{
+        height:32px;
+        width:100%;
+        border-radius:8px;
+        margin-top:4px;
+        box-shadow: 0 0 10px rgba(0,0,0,.35);
+      }
+      .value{
+        font-size:13px;
+        font-weight:700;
+        letter-spacing:.08em;
+      }
+      .btn{
+        pointer-events:auto;
+        width:100%;
+        padding:12px 14px;
+        font-size:11px;
+        text-transform:uppercase;
+        letter-spacing:.20em;
+        font-weight:800;
+        border-radius:10px;
+        border:2px solid var(--cyan);
+        background:var(--cyan);
+        color:#000;
+        cursor:pointer;
+        box-shadow:0 0 20px rgba(0,242,255,.30);
+        transition: filter .15s ease, transform .05s ease;
+      }
+      .btn:hover{filter:brightness(.92)}
+      .btn:active{transform:translateY(1px)}
+      footer{grid-column:1 / span 2; grid-row:3; display:flex; justify-content:space-between; align-items:flex-end}
+      .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size:12px; color:rgba(255,255,255,.50); letter-spacing:.18em}
+      .overlay{
+        position:absolute; inset:0;
+        z-index:50;
+        background:#000;
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+        justify-content:center;
+        gap:18px;
+      }
+      .spinner{
+        width:96px; height:96px;
+        border-radius:50%;
+        border:4px solid rgba(255,255,255,.20);
+        border-top-color: var(--cyan);
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin{to{transform:rotate(360deg)}}
+      .overlay h2{
+        margin:0;
+        font-size:18px;
+        font-weight:900;
+        letter-spacing:.30em;
+        text-transform:uppercase;
+        color:var(--cyan);
+      }
+      .overlay p{
+        margin:0;
+        font-size:11px;
+        color:rgba(255,255,255,.40);
+        letter-spacing:.20em;
+        text-transform:uppercase;
+        text-align:center;
+        max-width:520px;
+        padding:0 18px;
+        line-height:1.6;
+      }
+      .tips{
+        margin-top:6px;
+        font-size:12px;
+        color:rgba(255,255,255,.55);
+        letter-spacing:.06em;
+        text-align:center;
+        max-width:720px;
+        padding:0 18px;
+        line-height:1.6;
+      }
+      .tips kbd{
+        font-family:inherit;
+        font-size:11px;
+        padding:2px 6px;
+        border-radius:6px;
+        border:1px solid rgba(255,255,255,.20);
+        background:rgba(255,255,255,.06);
+      }
+      .warn{
+        margin-top:10px;
+        font-size:12px;
+        color:rgba(255,255,255,.65);
+        background:rgba(255,255,255,.06);
+        border:1px solid rgba(255,255,255,.12);
+        border-radius:12px;
+        padding:10px 12px;
+        max-width:780px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <div class="grid"></div>
+
+      <video id="video" playsinline autoplay muted></video>
+      <canvas id="draw"></canvas>
+      <canvas id="hud"></canvas>
+
+      <div class="hud">
+        <header>
+          <div class="status">
+            <p class="kicker" id="modeTitle">PEN MODE ACTIVE</p>
+          </div>
+          <aside class="aside">
+            <div class="card interactive" id="sensorCard" title="Hover ngón tay vào đây để lấy màu (giữ 1s)">
+              <div class="label">Sensor Detect</div>
+              <div class="paletteBar"></div>
+              <div class="value">PALETTE</div>
+            </div>
+            <div class="card" id="stateCard">
+              <div class="label">Current State</div>
+              <div class="swatch" id="swatch"></div>
+              <div class="value" id="colorText">#FF0000</div>
+            </div>
+            <button class="btn" id="toggleBtn" type="button">ERASER MODE</button>
+          </aside>
+        </header>
+        <div></div>
+        <footer>
+          <div class="mono" id="fps">FPS: --</div>
+          <div class="mono" id="hint"></div>
+        </footer>
+      </div>
+
+      <div class="overlay" id="overlay">
+        <div class="spinner"></div>
+        <div style="text-align:center">
+          <h2>Initializing Neural Link</h2>
+          <p>Calibrating camera and hand tracking sensors...</p>
+          <div class="tips">
+            - **Vẽ**: chụm ngón cái + ngón trỏ (pinch) và di chuyển<br/>
+            - **Lấy màu**: đưa ngón vào ô <b>PALETTE</b> và giữ ~1s (lấy màu từ camera bên dưới ô đó)<br/>
+            - **Đổi bút/tẩy**: đưa ngón vào nút bên phải và giữ ~1.0s (hoặc bấm nút)<br/>
+            - **Xoá tất cả**: xoè bàn tay (open hand) và giữ ~1.5s
+          </div>
+          <div class="warn">
+            Lưu ý: Camera thường **không chạy trên** <code>file://</code>. Hãy mở trang này qua <b>localhost</b> (mình sẽ tạo sẵn lệnh chạy server ở bước tiếp theo).
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MediaPipe Hands (CDN) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <script>
+      // --- Touchlit logic (ported from Python) ---
+      const videoEl = document.getElementById('video');
+      const drawCanvas = document.getElementById('draw');
+      const hudCanvas = document.getElementById('hud');
+      const overlay = document.getElementById('overlay');
+      const sensorCard = document.getElementById('sensorCard');
+      const toggleBtn = document.getElementById('toggleBtn');
+      const modeTitle = document.getElementById('modeTitle');
+      const swatch = document.getElementById('swatch');
+      const colorText = document.getElementById('colorText');
+      const fpsEl = document.getElementById('fps');
+      const hintEl = document.getElementById('hint');
+
+      const state = {
+        mode: 'pen', // 'pen' | 'eraser'
+        currentColor: { r: 255, g: 0, b: 0 },
+        isDrawing: false,
+        prevPoint: null,
+        smoothPoints: [],
+        cursorEma: null, // {x,y}
+        pinchHistory: [],
+        isColorSampling: false,
+        colorSampleStart: 0,
+        isModeSwitching: false,
+        modeSwitchStart: 0,
+        isHandOpenState: false,
+        handOpenStart: 0,
+        fps: 0,
+        lastFpsT: performance.now(),
+        frameCount: 0,
+        lastCursor: null,
+        progress: null, // {type, value, color:[r,g,b], anchor:{x,y}}
+        didInit: false,
+      };
+
+      // Timings from python
+      const DUR_COLOR_SAMPLE = 1000; // ms
+      const DUR_MODE_SWITCH = 1000;
+      const DUR_CLEAR = 1500;
+
+      function rgbToHex({r,g,b}) {
+        const to = (v)=>v.toString(16).padStart(2,'0').toUpperCase();
+        return `#${to(r)}${to(g)}${to(b)}`;
+      }
+      function setMode(next) {
+        state.mode = next;
+        const pen = next === 'pen';
+        modeTitle.textContent = pen ? 'PEN MODE ACTIVE' : 'ERASER MODE ACTIVE';
+        toggleBtn.textContent = pen ? 'ERASER MODE' : 'PEN MODE';
+      }
+      function setColor(rgb) {
+        state.currentColor = rgb;
+        const hex = rgbToHex(rgb);
+        swatch.style.background = hex;
+        swatch.style.boxShadow = `0 0 10px ${hex}`;
+        colorText.textContent = hex;
+      }
+      setMode('pen');
+      setColor(state.currentColor);
+
+      toggleBtn.addEventListener('click', () => {
+        setMode(state.mode === 'pen' ? 'eraser' : 'pen');
+      });
+
+      function resizeCanvases(w,h){
+        drawCanvas.width = w; drawCanvas.height = h;
+        hudCanvas.width = w; hudCanvas.height = h;
+      }
+      function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+      function emaPoint(prev, next, alpha){
+        if (!prev) return { x: next.x, y: next.y };
+        return {
+          x: prev.x + (next.x - prev.x) * alpha,
+          y: prev.y + (next.y - prev.y) * alpha,
+        };
+      }
+
+      function stabilizeCursor(raw){
+        // 1) EMA smoothing (reduce landmark jitter)
+        // Lower alpha => smoother but more lag.
+        // We want less lag in eraser mode (more responsive).
+        const alpha = state.mode === 'eraser' ? 0.55 : 0.32;
+        const ema = emaPoint(state.cursorEma, raw, alpha);
+
+        // 2) Deadzone (ignore tiny micro-movements)
+        if (state.cursorEma){
+          const dx = ema.x - state.cursorEma.x;
+          const dy = ema.y - state.cursorEma.y;
+          const dist = Math.hypot(dx, dy);
+          const deadzone = state.mode === 'eraser' ? 1.2 : 1.6;
+          if (dist < deadzone) {
+            return { x: Math.round(state.cursorEma.x), y: Math.round(state.cursorEma.y) };
+          }
+        }
+
+        state.cursorEma = ema;
+        return { x: Math.round(ema.x), y: Math.round(ema.y) };
+      }
+
+      function smoothPoint(pt){
+        state.smoothPoints.push(pt);
+        const maxLen = state.mode === 'eraser' ? 8 : 12;
+        if (state.smoothPoints.length > maxLen) state.smoothPoints.shift();
+        if (state.smoothPoints.length < 2) return pt;
+        const n = state.smoothPoints.length;
+        // weights from 0.5..1.0
+        let sumW = 0;
+        const ws = [];
+        for (let i=0;i<n;i++){
+          const w = 0.5 + (0.5 * i)/(n-1);
+          ws.push(w);
+          sumW += w;
+        }
+        let ax=0, ay=0;
+        for (let i=0;i<n;i++){
+          const w = ws[i]/sumW;
+          ax += state.smoothPoints[i].x * w;
+          ay += state.smoothPoints[i].y * w;
+        }
+        return {x: Math.round(ax), y: Math.round(ay)};
+      }
+
+      function interpolatePoints(p1, p2, steps){
+        const pts = [];
+        for (let i=1;i<=steps;i++){
+          const t = i/(steps+1);
+          pts.push({x: Math.round(p1.x*(1-t)+p2.x*t), y: Math.round(p1.y*(1-t)+p2.y*t)});
+        }
+        return pts;
+      }
+
+      function getPinchDistancePx(lms, w, h){
+        const i = lms[8];
+        const t = lms[4];
+        const dx = (i.x - t.x) * w;
+        const dy = (i.y - t.y) * h;
+        const d = Math.hypot(dx, dy);
+        state.pinchHistory.push(d);
+        if (state.pinchHistory.length > 5) state.pinchHistory.shift();
+        const avg = state.pinchHistory.reduce((a,b)=>a+b,0)/state.pinchHistory.length;
+        return avg;
+      }
+
+      function getPenTipPx(lms, w, h){
+        const idx = lms[8];
+        const th = lms[4];
+        // Mirror X for natural "selfie" interaction (move right -> cursor right)
+        const index = {x: Math.round((1 - idx.x)*w), y: Math.round(idx.y*h)};
+        const thumb = {x: Math.round((1 - th.x)*w), y: Math.round(th.y*h)};
+        const pen = {x: Math.round((index.x+thumb.x)/2), y: Math.round((index.y+thumb.y)/2)};
+        return {pen, index, thumb};
+      }
+
+      function checkHandOpen(lms){
+        // Port of python heuristic
+        const tip = (i)=>lms[i];
+        const thumbTip = tip(4), indexTip = tip(8), middleTip = tip(12), ringTip = tip(16), pinkyTip = tip(20);
+        const thumbIp = tip(3), indexPip = tip(6), middlePip = tip(10), ringPip = tip(14), pinkyPip = tip(18);
+
+        const thumbOpen = Math.abs(thumbTip.x - thumbIp.x) > 0.05;
+        const indexOpen = indexTip.y < indexPip.y;
+        const middleOpen = middleTip.y < middlePip.y;
+        const ringOpen = ringTip.y < ringPip.y;
+        const pinkyOpen = pinkyTip.y < pinkyPip.y;
+
+        const dist = (a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+        const minFingerDistance = 0.05;
+        const fingersSeparated =
+          dist(thumbTip, indexTip) > minFingerDistance &&
+          dist(indexTip, middleTip) > minFingerDistance &&
+          dist(middleTip, ringTip) > minFingerDistance &&
+          dist(ringTip, pinkyTip) > minFingerDistance;
+
+        return (thumbOpen && indexOpen && middleOpen && ringOpen && pinkyOpen) && fingersSeparated;
+      }
+
+      function getUiRectsPx(){
+        // Convert DOM element rectangles -> canvas pixel rectangles
+        const canvasRect = drawCanvas.getBoundingClientRect();
+        if (!canvasRect.width || !canvasRect.height) {
+          return {
+            colorPicker: { x: -99999, y: -99999, w: 1, h: 1 },
+            modeToggle: { x: -99999, y: -99999, w: 1, h: 1 },
+          };
+        }
+        const sx = drawCanvas.width / canvasRect.width;
+        const sy = drawCanvas.height / canvasRect.height;
+
+        const sanitize = (r) => {
+          if (!Number.isFinite(r.x) || !Number.isFinite(r.y) || !Number.isFinite(r.w) || !Number.isFinite(r.h)) {
+            return { x: -99999, y: -99999, w: 1, h: 1 };
+          }
+          if (r.w <= 0 || r.h <= 0) return { x: -99999, y: -99999, w: 1, h: 1 };
+          // Clamp within canvas bounds to avoid giant invisible interaction zones
+          const x1 = clamp(r.x, 0, drawCanvas.width);
+          const y1 = clamp(r.y, 0, drawCanvas.height);
+          const x2 = clamp(r.x + r.w, 0, drawCanvas.width);
+          const y2 = clamp(r.y + r.h, 0, drawCanvas.height);
+          if (x2 - x1 < 4 || y2 - y1 < 4) return { x: -99999, y: -99999, w: 1, h: 1 };
+          // Expand hitbox a bit for easier hover targeting
+          const padX = 16;
+          const padY = 10;
+          const ex1 = clamp(x1 - padX, 0, drawCanvas.width);
+          const ey1 = clamp(y1 - padY, 0, drawCanvas.height);
+          const ex2 = clamp(x2 + padX, 0, drawCanvas.width);
+          const ey2 = clamp(y2 + padY, 0, drawCanvas.height);
+          return { x: Math.round(ex1), y: Math.round(ey1), w: Math.round(ex2 - ex1), h: Math.round(ey2 - ey1) };
+        };
+
+        const toCanvasRect = (el) => {
+          if (!el) return { x: -99999, y: -99999, w: 1, h: 1 };
+          const r = el.getBoundingClientRect();
+          const x = (r.left - canvasRect.left) * sx;
+          const y = (r.top - canvasRect.top) * sy;
+          const w = r.width * sx;
+          const h = r.height * sy;
+          return sanitize({ x, y, w, h });
+        };
+
+        return {
+          colorPicker: toCanvasRect(sensorCard), // PALETTE card
+          modeToggle: toCanvasRect(toggleBtn),   // ERASER/PEN button
+        };
+      }
+
+      function pointInRect(p, r){
+        return p && p.x >= r.x && p.x <= (r.x+r.w) && p.y >= r.y && p.y <= (r.y+r.h);
+      }
+
+      function sampleColorFromVideoRect(r){
+        // Sample from the underlying video pixels under rect r (in canvas coords)
+        // We'll draw current video frame into an offscreen canvas for sampling.
+        const off = sampleColorFromVideoRect._off || (sampleColorFromVideoRect._off = document.createElement('canvas'));
+        const octx = off.getContext('2d', { willReadFrequently: true });
+        if (!octx) return null;
+        off.width = drawCanvas.width;
+        off.height = drawCanvas.height;
+        // draw video mirrored to match canvases coordinates
+        octx.save();
+        octx.translate(off.width, 0);
+        octx.scale(-1, 1);
+        octx.drawImage(videoEl, 0, 0, off.width, off.height);
+        octx.restore();
+
+        const margin = Math.round(Math.min(r.w, r.h) * 0.10);
+        const x = clamp(r.x + margin, 0, off.width-1);
+        const y = clamp(r.y + margin, 0, off.height-1);
+        const w = clamp(r.w - margin*2, 1, off.width - x);
+        const h = clamp(r.h - margin*2, 1, off.height - y);
+        const img = octx.getImageData(x, y, w, h).data;
+        if (!img || img.length < 4) return null;
+        let rr=0, gg=0, bb=0;
+        const n = img.length/4;
+        for (let i=0;i<img.length;i+=4){
+          rr += img[i]; gg += img[i+1]; bb += img[i+2];
+        }
+        rr = Math.round(rr/n); gg = Math.round(gg/n); bb = Math.round(bb/n);
+        return { r: rr, g: gg, b: bb };
+      }
+
+      function sampleColorFromVideoPoint(p, sizePx = 24){
+        if (!p) return null;
+        const half = Math.max(2, Math.floor(sizePx / 2));
+        const r = { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
+        return sampleColorFromVideoRect(r);
+      }
+
+      function clearCanvas(){
+        const ctx = drawCanvas.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0,0,drawCanvas.width, drawCanvas.height);
+      }
+
+      function getStrokeWidthPx(){
+        const baseSize = Math.max(4, Math.round(drawCanvas.width * 0.006)); // ~8px @1280
+        // Eraser size 3x bigger than current (3x) => 9x vs pen
+        return state.mode === 'eraser' ? Math.round(baseSize * 9) : baseSize;
+      }
+
+      function drawHud({cursor, rects, pinchDistPx, canDraw, handOpen}){
+        const ctx = hudCanvas.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0,0,hudCanvas.width, hudCanvas.height);
+
+        // Cursor ring
+        if (cursor){
+          const hex = rgbToHex(state.currentColor);
+          const stroke = state.mode === 'eraser' ? '#FFFFFF' : hex;
+          const strokeWidth = getStrokeWidthPx();
+          const radius = state.mode === 'eraser'
+            ? Math.max(8, Math.round(strokeWidth / 2))
+            : (canDraw ? 10 : 15);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cursor.x, cursor.y, radius, 0, Math.PI*2);
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          if (canDraw){
+            ctx.fillStyle = state.mode === 'eraser' ? 'rgba(255,255,255,0.45)' : stroke + '88';
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Progress bar near cursor
+        if (state.progress && state.progress.anchor){
+          const p = state.progress.value;
+          const barW = Math.round(120);
+          const barH = Math.round(20);
+          let bx = state.progress.anchor.x - Math.round(barW/2);
+          let by = state.progress.anchor.y - 40;
+          bx = clamp(bx, 0, hudCanvas.width - barW);
+          by = clamp(by, 0, hudCanvas.height - barH);
+          ctx.save();
+          ctx.fillStyle = 'rgba(30,30,30,0.9)';
+          ctx.fillRect(bx, by, barW, barH);
+          ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx, by, barW, barH);
+          const fw = Math.max(0, Math.round(barW * p));
+          if (fw > 4){
+            const c = state.progress.color;
+            ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+            ctx.fillRect(bx, by, fw, barH);
+          }
+          ctx.restore();
+        }
+
+        // Small hints
+        if (cursor){
+          const min = Math.round(hudCanvas.width * 0.02);
+          const max = Math.round(hudCanvas.width * 0.08);
+          const status = [
+            `pinch:${Math.round(pinchDistPx)}px`,
+            `draw:${(pinchDistPx>min && pinchDistPx<max) ? 'yes':'no'}`,
+            `clear:${handOpen ? 'hold' : 'no'}`
+          ].join('  ');
+          hintEl.textContent = status;
+        } else {
+          hintEl.textContent = '';
+        }
+      }
+
+      function drawStroke(from, to){
+        const ctx = drawCanvas.getContext('2d');
+        if (!ctx) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = getStrokeWidthPx();
+        if (state.mode === 'eraser'){
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.strokeStyle = 'rgba(0,0,0,1)';
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          const {r,g,b} = state.currentColor;
+          ctx.strokeStyle = `rgb(${r},${g},${b})`;
+        }
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function tickFps(){
+        state.frameCount++;
+        if (state.frameCount % 30 === 0){
+          const now = performance.now();
+          const dt = now - state.lastFpsT;
+          state.lastFpsT = now;
+          state.fps = 30000 / Math.max(1, dt);
+          fpsEl.textContent = `FPS: ${state.fps.toFixed(1)}`;
+        }
+      }
+
+      async function init(){
+        // Get camera first
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: 'user' }, audio: false });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        // Match canvas to actual video resolution
+        const vw = videoEl.videoWidth || 1280;
+        const vh = videoEl.videoHeight || 720;
+        resizeCanvases(vw, vh);
+
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`,
+        });
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+
+        hands.onResults((results) => {
+          const w = drawCanvas.width;
+          const h = drawCanvas.height;
+          const rects = getUiRectsPx();
+          let cursor = null;
+          let pinchDistPx = 0;
+          let handOpen = false;
+          let canDraw = false;
+
+          if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0){
+            const lms = results.multiHandLandmarks[0];
+            const tips = getPenTipPx(lms, w, h);
+            cursor = stabilizeCursor(tips.pen);
+            state.lastCursor = cursor;
+            pinchDistPx = getPinchDistancePx(lms, w, h);
+            handOpen = checkHandOpen(lms);
+
+            // Thresholds ported from python (scaled by width)
+            const MIN_DRAW = Math.round(w * 0.02); // ~26px @1280
+            const MAX_DRAW = Math.round(w * 0.08); // ~102px @1280
+            canDraw = pinchDistPx > MIN_DRAW && pinchDistPx < MAX_DRAW;
+
+            // --- Color sampling (hover in colorPicker) ---
+            if (pointInRect(cursor, rects.colorPicker) && !state.isDrawing){
+              if (!state.isColorSampling){
+                state.isColorSampling = true;
+                state.colorSampleStart = performance.now();
+              }
+              const elapsed = performance.now() - state.colorSampleStart;
+              const p = clamp(elapsed / DUR_COLOR_SAMPLE, 0, 1);
+              state.progress = { type:'color', value:p, color:[0,255,255], anchor: cursor };
+              if (elapsed >= DUR_COLOR_SAMPLE){
+                // Sample around the cursor (small area) for more accurate color
+                const sampled = sampleColorFromVideoPoint(cursor, 24);
+                if (sampled){
+                  setColor(sampled);
+                  if (state.mode === 'eraser') setMode('pen');
+                }
+                state.isColorSampling = false;
+                state.progress = null;
+              }
+            } else {
+              state.isColorSampling = false;
+            }
+
+            // --- Mode switching (hover in modeToggle) ---
+            if (pointInRect(cursor, rects.modeToggle) && !state.isDrawing){
+              if (!state.isModeSwitching){
+                state.isModeSwitching = true;
+                state.modeSwitchStart = performance.now();
+              }
+              const elapsed = performance.now() - state.modeSwitchStart;
+              const p = clamp(elapsed / DUR_MODE_SWITCH, 0, 1);
+              state.progress = { type:'mode', value:p, color:[255,100,255], anchor: cursor };
+              if (elapsed >= DUR_MODE_SWITCH){
+                setMode(state.mode === 'pen' ? 'eraser' : 'pen');
+                state.isModeSwitching = false;
+                state.progress = null;
+              }
+            } else {
+              state.isModeSwitching = false;
+            }
+
+            // --- Clear canvas (open hand hold) ---
+            // Prevent accidental clears while drawing or while pinch is in "draw" range.
+            const allowClear = handOpen && !canDraw && !state.isDrawing && !state.isColorSampling && !state.isModeSwitching;
+            if (allowClear){
+              if (!state.isHandOpenState){
+                state.isHandOpenState = true;
+                state.handOpenStart = performance.now();
+              }
+              const elapsed = performance.now() - state.handOpenStart;
+              const p = clamp(elapsed / DUR_CLEAR, 0, 1);
+              state.progress = { type:'clear', value:p, color:[0,255,0], anchor: cursor };
+              if (elapsed >= DUR_CLEAR){
+                clearCanvas();
+                // Require the hand to "close" before clearing again
+                state.isHandOpenState = false;
+                state.handOpenStart = 0;
+                state.progress = null;
+              }
+            } else {
+              state.isHandOpenState = false;
+              state.handOpenStart = 0;
+            }
+
+            const blockedByUi = state.isColorSampling || state.isModeSwitching || state.isHandOpenState;
+            const allowDraw = canDraw && !blockedByUi;
+
+            if (allowDraw){
+              if (!state.isDrawing){
+                state.isDrawing = true;
+                state.prevPoint = null;
+                state.smoothPoints = [];
+              }
+              const sm = smoothPoint(cursor);
+              if (state.prevPoint){
+                const dist = Math.hypot(sm.x - state.prevPoint.x, sm.y - state.prevPoint.y);
+                if (dist > 15){
+                  const steps = clamp(Math.floor(dist / 5), 1, 10);
+                  const interps = interpolatePoints(state.prevPoint, sm, steps);
+                  for (const p of interps){
+                    drawStroke(state.prevPoint, p);
+                    state.prevPoint = p;
+                  }
+                }
+                drawStroke(state.prevPoint, sm);
+              }
+              state.prevPoint = sm;
+            } else {
+              state.isDrawing = false;
+              state.prevPoint = null;
+              state.smoothPoints = [];
+              if (!state.isColorSampling && !state.isModeSwitching && !state.isHandOpenState){
+                state.progress = null;
+              }
+            }
+          } else {
+            state.isDrawing = false;
+            state.prevPoint = null;
+            state.smoothPoints = [];
+            state.cursorEma = null;
+            state.isColorSampling = false;
+            state.isModeSwitching = false;
+            state.isHandOpenState = false;
+            state.progress = null;
+          }
+
+          drawHud({ cursor, rects, pinchDistPx, canDraw, handOpen });
+          tickFps();
+        });
+
+        // Use Camera utils to feed frames to MediaPipe
+        const camera = new Camera(videoEl, {
+          onFrame: async () => {
+            await hands.send({ image: videoEl });
+          },
+          width: 1280,
+          height: 720
+        });
+        camera.start();
+
+        overlay.style.display = 'none';
+        state.didInit = true;
+      }
+
+      (async () => {
+        try {
+          await init();
+        } catch (e) {
+          overlay.querySelector('h2').textContent = 'Camera Permission Needed';
+          overlay.querySelector('p').textContent = 'Hãy cho phép truy cập camera, và mở trang qua localhost/https.';
+          const warn = overlay.querySelector('.warn');
+          if (warn) warn.style.display = 'none';
+          console.error(e);
+        }
+      })();
+    </script>
+  </body>
+</html>
+
